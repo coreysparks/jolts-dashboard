@@ -10,6 +10,9 @@
       "Bash(\"/c/Users/corey/jolts-dashboard/.conda/python.exe\" -m pip install pyarrow)",
       "Bash(\"/c/Users/corey/jolts-dashboard/.conda/Scripts/rsconnect.exe\" --help)",
       "Bash(\"/c/Users/corey/jolts-dashboard/.conda/python.exe\" -c \":*)"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\corey\\.claude\\projects\\c--Users-corey-jolts-dashboard\\memory"
     ]
   }
 }
