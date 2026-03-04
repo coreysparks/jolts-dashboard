@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pip list)",
+      "Bash(python3 -m pip list)",
+      "Bash(\"/c/Users/corey/jolts-dashboard/.conda/python.exe\" -m pip install plotly)",
+      "Bash(\"/c/Users/corey/jolts-dashboard/.conda/python.exe\" -c \"from shiny.express import render; print\\(dir\\(render\\)\\)\")",
+      "Bash(\"/c/Users/corey/jolts-dashboard/.conda/python.exe\" -c \"import shinywidgets; print\\(shinywidgets.__version__\\)\")",
+      "Bash(\"/c/Users/corey/jolts-dashboard/.conda/python.exe\" -m pip install shinywidgets)",
+      "Bash(\"/c/Users/corey/jolts-dashboard/.conda/python.exe\" -m pip install pyarrow)",
+      "Bash(\"/c/Users/corey/jolts-dashboard/.conda/Scripts/rsconnect.exe\" --help)"
+    ]
+  }
+}

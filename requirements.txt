@@ -1,0 +1,5 @@
+pandas>=2.0
+pyarrow>=18.0
+shiny>=1.0
+plotly
+shinywidgets

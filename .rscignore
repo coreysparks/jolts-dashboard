@@ -1,0 +1,10 @@
+# Raw BLS downloads — large and not needed at runtime (run prep_jolts.py locally)
+data/raw/
+
+# Quarto build artifacts
+dashboard.qmd
+dashboard.html
+dashboard_files/
+
+# Data prep script — not needed at runtime
+prep_jolts.py

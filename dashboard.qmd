@@ -1,0 +1,104 @@
+---
+title: "JOLTS state explorer"
+format:
+  dashboard:
+    theme: cosmo
+server: shiny
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{python}
+from pathlib import Path
+import pandas as pd
+from shiny import ui
+
+PARQUET_PATH = Path("data/processed/jolts_state_monthly.parquet")
+
+if not PARQUET_PATH.exists():
+    raise FileNotFoundError(
+        f"{PARQUET_PATH} not found. Run  python prep_jolts.py  first."
+    )
+
+jolts = pd.read_parquet(PARQUET_PATH)
+```
+
+## {.sidebar}
+
+```{python}
+ui.input_selectize(
+    "state", "State",
+    choices=sorted(jolts["state_text"].dropna().unique().tolist()),
+    selected="Texas" if "Texas" in jolts["state_text"].values else None,
+)
+ui.input_selectize(
+    "metric", "Metric",
+    choices=sorted(jolts["metric"].dropna().unique().tolist()),
+)
+ui.input_selectize(
+    "industry", "NAICS industry",
+    choices=sorted(
+        f"{code} , {txt}"
+        for code, txt in (
+            jolts[["industry_code", "industry_text"]]
+            .dropna()
+            .drop_duplicates()
+            .sort_values("industry_code")
+            .itertuples(index=False, name=None)
+        )
+    ),
+    selected=(
+        "000000 , Total nonfarm"
+        if "000000" in jolts["industry_code"].values
+        else None
+    ),
+)
+ui.input_checkbox("seasonally_adjusted_only", "Seasonally adjusted only", True)
+```
+
+## Trend
+
+```{python}
+ui.output_plot("trend")
+```
+
+```{python}
+ui.output_data_frame("preview")
+```
+
+```{python}
+#| context: server
+import matplotlib.pyplot as plt
+from shiny import reactive, render, input
+
+@reactive.calc
+def filtered():
+    ind_code = input.industry().split(",")[0].strip()
+    df = jolts[
+        (jolts["state_text"]    == input.state())  &
+        (jolts["metric"]        == input.metric()) &
+        (jolts["industry_code"] == ind_code)
+    ].copy()
+    if input.seasonally_adjusted_only():
+        df = df[df["seasonal"] == "S"]
+    return df.sort_values("date")
+
+@render.plot
+def trend():
+    df = filtered()
+    fig, ax = plt.subplots()
+    ax.plot(df["date"], df["value"])
+    ax.set_title(f"{input.state()} — {input.metric()} — {input.industry()}")
+    ax.set_xlabel("Month")
+    ax.set_ylabel("Value")
+    return fig
+
+@render.data_frame
+def preview():
+    return filtered()[[
+        "date", "value", "state_text", "industry_code", "industry_text",
+        "dataelement_text", "ratelevel_text", "seasonal_text",
+    ]].tail(24)
+```
