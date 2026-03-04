@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import plotly.express as px
 import plotly.graph_objects as go
 from shiny import reactive
 from shiny.express import input, render, ui
@@ -17,6 +18,34 @@ jolts = pd.read_parquet(PARQUET_PATH)
 
 _states  = sorted(jolts["state_text"].dropna().unique().tolist())
 _metrics = sorted(jolts["metric"].dropna().unique().tolist())
+
+# Map helpers
+_STATE_ABBR = {
+    "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR",
+    "California": "CA", "Colorado": "CO", "Connecticut": "CT", "Delaware": "DE",
+    "District of Columbia": "DC", "Florida": "FL", "Georgia": "GA",
+    "Hawaii": "HI", "Idaho": "ID", "Illinois": "IL", "Indiana": "IN",
+    "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA",
+    "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI",
+    "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO", "Montana": "MT",
+    "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ",
+    "New Mexico": "NM", "New York": "NY", "North Carolina": "NC",
+    "North Dakota": "ND", "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR",
+    "Pennsylvania": "PA", "Rhode Island": "RI", "South Carolina": "SC",
+    "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT",
+    "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV",
+    "Wisconsin": "WI", "Wyoming": "WY",
+}
+
+_MONTH_NAMES = {
+    1: "January", 2: "February", 3: "March", 4: "April",
+    5: "May", 6: "June", 7: "July", 8: "August",
+    9: "September", 10: "October", 11: "November", 12: "December",
+}
+
+_latest      = jolts["date"].max()
+_avail_years = sorted(jolts["year"].dropna().unique().tolist(), reverse=True)
+_avail_months = sorted(jolts["month"].dropna().unique().tolist())
 
 # ---------------------------------------------------------------------------
 # Page layout
@@ -80,6 +109,19 @@ def filtered() -> pd.DataFrame:
 @reactive.calc
 def filtered2() -> pd.DataFrame:
     return _filter(input.state2())
+
+
+@reactive.calc
+def map_data() -> pd.DataFrame:
+    df = jolts[
+        (jolts["metric"] == input.metric()) &
+        (jolts["year"]   == int(input.map_year())) &
+        (jolts["month"]  == int(input.map_month()))
+    ].copy()
+    if input.seasonally_adjusted_only():
+        df = df[df["seasonal"] == "S"]
+    df["state_abbr"] = df["state_text"].map(_STATE_ABBR)
+    return df[df["state_abbr"].notna()].copy()
 
 
 _PREVIEW_COLS = ["date", "value", "state_text", "dataelement_text",
@@ -159,3 +201,37 @@ with ui.navset_tab():
                     .sort_values(["date", "state_text"])
                     .tail(48)
                 )
+
+    # ── National map ──────────────────────────────────────────────────────
+    with ui.nav_panel("National Map"):
+
+        with ui.layout_columns(col_widths=[3, 3, 6]):
+            ui.input_select(
+                "map_year", "Year",
+                choices=[str(y) for y in _avail_years],
+                selected=str(_latest.year),
+            )
+            ui.input_select(
+                "map_month", "Month",
+                choices={str(m): _MONTH_NAMES[m] for m in _avail_months},
+                selected=str(_latest.month),
+            )
+
+        with ui.card(full_screen=True):
+            @render_widget
+            def choropleth():
+                df = map_data()
+                month_label = _MONTH_NAMES[int(input.map_month())]
+                fig = px.choropleth(
+                    df,
+                    locations="state_abbr",
+                    locationmode="USA-states",
+                    color="value",
+                    scope="usa",
+                    color_continuous_scale="Blues",
+                    hover_name="state_text",
+                    hover_data={"value": ":,.0f", "state_abbr": False},
+                    title=f"{input.metric()} — {month_label} {input.map_year()}",
+                )
+                fig.update_layout(margin=dict(l=0, r=0, t=40, b=0))
+                return fig
