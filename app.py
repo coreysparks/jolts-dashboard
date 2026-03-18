@@ -43,9 +43,30 @@ _MONTH_NAMES = {
     9: "September", 10: "October", 11: "November", 12: "December",
 }
 
-_latest      = jolts["date"].max()
-_avail_years = sorted(jolts["year"].dropna().unique().tolist(), reverse=True)
+_latest       = jolts["date"].max()
+_avail_years  = sorted(jolts["year"].dropna().unique().tolist(), reverse=True)
 _avail_months = sorted(jolts["month"].dropna().unique().tolist())
+
+# NAICS industry lookup (code → label), Total US only
+_industries = {
+    code: text
+    for code, text in (
+        jolts[jolts["state_text"] == "Total US"][["industry_code", "industry_text"]]
+        .dropna()
+        .drop_duplicates()
+        .sort_values("industry_code")
+        .itertuples(index=False, name=None)
+    )
+}
+
+_NAICS_DEFAULTS = [
+    "230000",   # Construction
+    "300000",   # Manufacturing
+    "400000",   # Trade, transportation, and utilities
+    "620000",   # Health care and social assistance
+    "700000",   # Leisure and hospitality
+    "900000",   # Government
+]
 
 # ---------------------------------------------------------------------------
 # Page layout
@@ -109,6 +130,21 @@ def filtered() -> pd.DataFrame:
 @reactive.calc
 def filtered2() -> pd.DataFrame:
     return _filter(input.state2())
+
+
+@reactive.calc
+def naics_filtered() -> pd.DataFrame:
+    selected = list(input.naics_industries())
+    if not selected:
+        return pd.DataFrame(columns=jolts.columns)
+    df = jolts[
+        (jolts["state_text"]      == "Total US") &
+        (jolts["metric"]          == input.metric()) &
+        (jolts["industry_code"].isin(selected))
+    ].copy()
+    if input.seasonally_adjusted_only():
+        df = df[df["seasonal"] == "S"]
+    return df.sort_values("date")
 
 
 @reactive.calc
@@ -200,6 +236,57 @@ with ui.navset_tab():
                     pd.concat([df1, df2])
                     .sort_values(["date", "state_text"])
                     .tail(48)
+                )
+
+    # ── National NAICS trends ─────────────────────────────────────────────
+    with ui.nav_panel("National NAICS Trends"):
+
+        ui.markdown(
+            "> **Note:** JOLTS publishes industry breakdowns for the **United States as a whole only**. "
+            "State-level data are available for Total Nonfarm only and cannot be disaggregated by NAICS industry."
+        )
+
+        ui.input_selectize(
+            "naics_industries", "Industries",
+            choices=_industries,
+            selected=_NAICS_DEFAULTS,
+            multiple=True,
+        )
+
+        with ui.card(full_screen=True):
+            @render_widget
+            def naics_trend():
+                df = naics_filtered()
+                if df.empty:
+                    return go.Figure()
+                fig = go.Figure()
+                for code, grp in df.groupby("industry_code"):
+                    label = _industries.get(code, code)
+                    fig.add_trace(go.Scatter(
+                        x=grp["date"], y=grp["value"],
+                        mode="lines",
+                        name=label,
+                        hovertemplate=f"{label}<br>%{{x|%b %Y}}: %{{y:,.0f}}<extra></extra>",
+                    ))
+                fig.update_layout(
+                    title=f"Total US — {input.metric()} by Industry",
+                    xaxis_title="Month",
+                    yaxis_title="Value",
+                    hovermode="x unified",
+                    legend=dict(orientation="h", yanchor="top", y=-0.15),
+                )
+                return fig
+
+        with ui.card():
+            @render.data_frame
+            def naics_preview():
+                df = naics_filtered()
+                if df.empty:
+                    return pd.DataFrame()
+                return (
+                    df[["date", "industry_text", "value", "dataelement_text",
+                        "ratelevel_text", "seasonal_text"]]
+                    .tail(24 * len(list(input.naics_industries())))
                 )
 
     # ── National map ──────────────────────────────────────────────────────
